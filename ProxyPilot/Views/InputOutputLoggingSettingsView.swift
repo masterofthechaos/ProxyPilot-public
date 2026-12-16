@@ -177,10 +177,10 @@ struct InputOutputLoggingSettingsView: View {
     private var saveDurationSelector: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("Save duration", selection: Binding(
-                get: { vm.inputOutputLoggingRetention },
+                get: { vm.inputOutputLoggingRetention.pickerSelection },
                 set: { vm.inputOutputLoggingRetention = $0 }
             )) {
-                ForEach(InputOutputLoggingRetention.allCases) { duration in
+                ForEach(InputOutputLoggingRetention.pickerOptions) { duration in
                     Text(duration.title).tag(duration)
                 }
             }

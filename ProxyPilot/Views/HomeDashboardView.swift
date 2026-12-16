@@ -21,6 +21,7 @@ struct HomeDashboardView: View {
     @State private var expandedSessionRequestIDs: Set<UUID> = []
     @State private var copiedSessionRequestID: UUID?
     @State private var showResetSessionConfirmation = false
+    @ScaledMetric(relativeTo: .body) private var activityMetricIconHeight: CGFloat = 18
 
     var body: some View {
         ScrollView {
@@ -229,38 +230,22 @@ struct HomeDashboardView: View {
                     }
                 }
 
-                ViewThatFits {
-                    HStack(spacing: 12) {
-                        heroMetric("Completed Requests", "\(vm.sessionReportCard.completedRequests)", systemImage: "arrow.left.arrow.right") {
-                            requestStatusDetail
-                        }
-                        heroMetric(
-                            "Tokens",
-                            sessionTokenMetricValue,
-                            systemImage: "number"
-                        ) {
-                            tokenDirectionDetail
-                        }
-                        heroMetric(vm.sessionCacheMetricLabel, vm.sessionCacheMetricValue, systemImage: "bolt.horizontal")
-                        heroMetric(vm.sessionCostMetricLabel, vm.formatUSD(vm.sessionEstimatedCostUSD), systemImage: "dollarsign.circle")
-                        heroMetric("Latency", sessionLatencyText, systemImage: "timer")
+                ActivityMetricGrid() {
+                    heroMetric("Completed Requests", "\(vm.sessionReportCard.completedRequests)", systemImage: "arrow.left.arrow.right") {
+                        requestStatusDetail
                     }
-
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
-                        heroMetric("Completed Requests", "\(vm.sessionReportCard.completedRequests)", systemImage: "arrow.left.arrow.right") {
-                            requestStatusDetail
-                        }
-                        heroMetric(
-                            "Tokens",
-                            sessionTokenMetricValue,
-                            systemImage: "number"
-                        ) {
-                            tokenDirectionDetail
-                        }
-                        heroMetric(vm.sessionCacheMetricLabel, vm.sessionCacheMetricValue, systemImage: "bolt.horizontal")
-                        heroMetric(vm.sessionCostMetricLabel, vm.formatUSD(vm.sessionEstimatedCostUSD), systemImage: "dollarsign.circle")
-                        heroMetric("Latency", sessionLatencyText, systemImage: "timer")
+                    heroMetric("Tokens", sessionTokenMetricValue, systemImage: "number") {
+                        tokenDirectionDetail
                     }
+                    heroMetric(vm.sessionCacheMetricLabel, vm.sessionCacheMetricValue, systemImage: "bolt.horizontal") {
+                        if let hitRate = vm.sessionReportCard.cacheHitRate {
+                            Text("\(hitRate, format: .percent.precision(.fractionLength(0))) hit rate")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    heroMetric(vm.sessionCostMetricLabel, vm.formatUSD(vm.sessionEstimatedCostUSD), systemImage: "dollarsign.circle")
+                    heroMetric("Latency", sessionLatencyText, systemImage: "timer")
                 }
 
                 ViewThatFits {
@@ -1011,20 +996,25 @@ struct HomeDashboardView: View {
         systemImage: String,
         @ViewBuilder detail: () -> Detail
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            detail()
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: systemImage)
+                    .frame(height: activityMetricIconHeight, alignment: .top)
+                    .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                detail()
+            }
+            Spacer(minLength: 0)
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .padding(.top, 8)
         }
         .padding(12)
-        .frame(minWidth: 140, maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
@@ -1233,5 +1223,44 @@ struct HomeDashboardView: View {
             return String(format: "%.1fK", Double(value) / 1_000)
         }
         return "\(value)"
+    }
+}
+
+private struct ActivityMetricGrid: Layout {
+    private let minimumTileWidth: CGFloat = 140
+    private let spacing: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let idealWidth = CGFloat(subviews.count) * (minimumTileWidth + spacing) - spacing
+        let proposedWidth = proposal.width ?? idealWidth
+        let width = proposedWidth.isFinite ? proposedWidth : idealWidth
+        let grid = gridMetrics(width: width, subviews: subviews)
+        let rows = (subviews.count + grid.columns - 1) / grid.columns
+        let height = CGFloat(rows) * grid.tile.height + CGFloat(rows - 1) * spacing
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let grid = gridMetrics(width: bounds.width, subviews: subviews)
+        for (index, subview) in subviews.enumerated() {
+            let x = CGFloat(index % grid.columns) * (grid.tile.width + spacing)
+            let y = CGFloat(index / grid.columns) * (grid.tile.height + spacing)
+            subview.place(
+                at: CGPoint(x: bounds.minX + x, y: bounds.minY + y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(grid.tile)
+            )
+        }
+    }
+
+    private func gridMetrics(width: CGFloat, subviews: Subviews) -> (columns: Int, tile: CGSize) {
+        let fittingColumns = ((width + spacing) / (minimumTileWidth + spacing)).rounded(.down)
+        let columns = Int(max(1, min(CGFloat(subviews.count), fittingColumns)))
+        let tileWidth = (width - CGFloat(columns - 1) * spacing) / CGFloat(columns)
+        let tileHeight = subviews.map {
+            $0.sizeThatFits(ProposedViewSize(width: tileWidth, height: nil)).height
+        }.max() ?? 0
+        return (columns, CGSize(width: tileWidth, height: tileHeight))
     }
 }

@@ -1,22 +1,31 @@
 import Foundation
 
 enum InputOutputLoggingRetention: String, CaseIterable, Identifiable {
-    case twentyFourHoursDefault
     case untilQuit
     case thirtyMinutes
     case oneHour
     case twoHours
     case sixHours
     case twelveHours
-    case twentyFourHoursMaximum
+    case twentyFourHoursDefault
     case sevenDays
     case thirtyDays
+    // Older preferences may still contain this raw value.
+    case twentyFourHoursMaximum
+
+    static var pickerOptions: [Self] {
+        allCases.filter { $0 != .twentyFourHoursMaximum }
+    }
 
     var id: Self { self }
 
+    var pickerSelection: Self {
+        self == .twentyFourHoursMaximum ? .twentyFourHoursDefault : self
+    }
+
     var title: String {
         switch self {
-        case .twentyFourHoursDefault:
+        case .twentyFourHoursDefault, .twentyFourHoursMaximum:
             return "24 hours (default)"
         case .untilQuit:
             return "Until I quit ProxyPilot"
@@ -30,8 +39,6 @@ enum InputOutputLoggingRetention: String, CaseIterable, Identifiable {
             return "6 hours"
         case .twelveHours:
             return "12 hours"
-        case .twentyFourHoursMaximum:
-            return "24 hours (maximum)"
         case .sevenDays:
             return "7 days"
         case .thirtyDays:
@@ -41,7 +48,7 @@ enum InputOutputLoggingRetention: String, CaseIterable, Identifiable {
 
     var helperText: String {
         switch self {
-        case .twentyFourHoursDefault:
+        case .twentyFourHoursDefault, .twentyFourHoursMaximum:
             return "ProxyPilot will delete any saved inputs or outputs after 24 hours."
         case .untilQuit:
             return "ProxyPilot will delete any saved inputs or outputs when you close the app."
@@ -55,8 +62,6 @@ enum InputOutputLoggingRetention: String, CaseIterable, Identifiable {
             return "ProxyPilot will delete any saved inputs or outputs after 6 hours."
         case .twelveHours:
             return "ProxyPilot will delete any saved inputs or outputs after 12 hours."
-        case .twentyFourHoursMaximum:
-            return "ProxyPilot will delete any saved inputs or outputs after 24 hours."
         case .sevenDays:
             return "ProxyPilot will delete any saved inputs or outputs after 7 days."
         case .thirtyDays:

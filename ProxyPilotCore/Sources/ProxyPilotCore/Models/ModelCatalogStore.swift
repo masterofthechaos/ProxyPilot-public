@@ -37,7 +37,8 @@ public enum ModelCatalogStore {
             displayName: found.displayName, lab: found.lab, catalogAddedAt: found.catalogAddedAt,
             inputModalities: found.inputModalities ?? known?.inputModalities,
             outputModalities: found.outputModalities ?? known?.outputModalities,
-            maximumOutputTokens: found.maximumOutputTokens ?? known?.maximumOutputTokens)
+            maximumOutputTokens: found.maximumOutputTokens ?? known?.maximumOutputTokens,
+            longPromptPricing: found.longPromptPricing)
     }
 
     public static func save(_ models: [UpstreamModel], provider: String, endpoint: String, now: Date = Date(), root: URL = directory) throws {

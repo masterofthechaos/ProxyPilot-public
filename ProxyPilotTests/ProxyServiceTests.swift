@@ -108,6 +108,52 @@ final class ProxyServiceTests: XCTestCase {
         XCTAssertNotEqual(cost, 0.30, accuracy: 0.000001)
     }
 
+    func testUpstreamModelsLongPromptOverridesPriceTheBilledRequest() throws {
+        // OpenRouter's shape for a model that costs more above 100,000 prompt tokens.
+        let decoded = try decodeModelsPayload("""
+        {"data": [{
+            "id": "anthropic/claude-haiku-5.5",
+            "pricing": {
+                "prompt": "0.0000001",
+                "completion": "0.0000005",
+                "input_cache_read": "0.00000001",
+                "input_cache_write": "0.000000125",
+                "overrides": [{
+                    "min_prompt_tokens": 100000,
+                    "prompt": "0.0000005",
+                    "completion": "0.0000025",
+                    "input_cache_read": "0.00000005",
+                    "input_cache_write": "0.000000625"
+                }]
+            }
+        }]}
+        """)
+
+        let model = try XCTUnwrap(ProxyService.upstreamModels(from: decoded, provider: .openRouter).first)
+        let cost = try XCTUnwrap(model.estimatedCostUSD(
+            promptTokens: 140_046,
+            completionTokens: 1_136,
+            promptCacheHitTokens: 0,
+            promptCacheMissTokens: 140_046,
+            promptCacheWriteTokens: 140_042
+        ))
+        // The amount billed for this request; flat base rates gave $0.01807365.
+        XCTAssertEqual(cost, 0.09036825, accuracy: 0.000000001)
+    }
+
+    func testUpstreamModelsUnexpectedOverrideShapeKeepsTheModelList() throws {
+        let decoded = try decodeModelsPayload("""
+        {"data": [
+            {"id": "a/one", "pricing": {"prompt": "0.000001", "overrides": "soon"}},
+            {"id": "a/two", "pricing": {"prompt": "0.000001", "overrides": [7, null]}}
+        ]}
+        """)
+
+        let models = ProxyService.upstreamModels(from: decoded, provider: .openRouter)
+        XCTAssertEqual(models.map(\.id), ["a/one", "a/two"])
+        XCTAssertTrue(models.allSatisfy { $0.longPromptPricing.isEmpty && $0.promptPricePer1M != nil })
+    }
+
     func testNormalizedUpstreamBaseStripsChatCompletionsSuffix() throws {
         let input = try XCTUnwrap(URL(string: "https://openrouter.ai/api/v1/chat/completions"))
         let normalized = ProxyService.normalizedUpstreamAPIBase(input)

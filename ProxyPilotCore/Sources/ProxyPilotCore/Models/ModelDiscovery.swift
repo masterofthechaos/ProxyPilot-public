@@ -46,6 +46,9 @@ public enum ModelDiscovery {
                 return value.flatMap { $0.isFinite && $0 >= 0 ? $0 * 1_000_000 : nil }
             }
             let read = price("input_cache_read")
+            let overrides = pricing?["overrides"]
+                .flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
+                .flatMap { try? JSONDecoder().decode([CatalogPriceOverride].self, from: $0) }
             return UpstreamModel(id: id, contextLength: row["context_length"] as? Int,
                 promptPricePer1M: price("prompt"), completionPricePer1M: price("completion"),
                 promptCacheHitPricePer1M: read, promptCacheMissPricePer1M: read == nil ? nil : price("prompt"),
@@ -54,7 +57,8 @@ public enum ModelDiscovery {
                 displayName: row["name"] as? String,
                 inputModalities: architecture?["input_modalities"] as? [String],
                 outputModalities: architecture?["output_modalities"] as? [String],
-                maximumOutputTokens: top?["max_completion_tokens"] as? Int)
+                maximumOutputTokens: top?["max_completion_tokens"] as? Int,
+                longPromptPricing: (overrides ?? []).compactMap(\.tier))
         }.sorted { $0.id < $1.id }
     }
 

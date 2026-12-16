@@ -190,7 +190,8 @@ final class ProxyService {
                 catalogAddedAt: model.created.map { Date(timeIntervalSince1970: $0) },
                 inputModalities: model.architecture?.input_modalities,
                 outputModalities: model.architecture?.output_modalities,
-                maximumOutputTokens: model.topProvider?.max_completion_tokens
+                maximumOutputTokens: model.topProvider?.max_completion_tokens,
+                longPromptPricing: (pricing?.overrides ?? []).compactMap(\.tier)
             )
             guard discovered.promptPricePer1M == nil,
                   discovered.completionPricePer1M == nil,
@@ -206,7 +207,8 @@ final class ProxyService {
                 supportedParameters: discovered.supportedParameters.union(known.supportedParameters),
                 displayName: discovered.displayName, lab: discovered.lab, catalogAddedAt: discovered.catalogAddedAt,
                 inputModalities: discovered.inputModalities, outputModalities: discovered.outputModalities,
-                maximumOutputTokens: discovered.maximumOutputTokens
+                maximumOutputTokens: discovered.maximumOutputTokens,
+                longPromptPricing: known.longPromptPricing
             )
         }.sorted { $0.id < $1.id }
     }
@@ -313,12 +315,24 @@ struct OpenAIModelsResponse: Decodable {
             let completion: String?
             let inputCacheRead: String?
             let inputCacheWrite: String?
+            let overrides: [CatalogPriceOverride]?
 
             enum CodingKeys: String, CodingKey {
                 case prompt
                 case completion
                 case inputCacheRead = "input_cache_read"
                 case inputCacheWrite = "input_cache_write"
+                case overrides
+            }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                prompt = try c.decodeIfPresent(String.self, forKey: .prompt)
+                completion = try c.decodeIfPresent(String.self, forKey: .completion)
+                inputCacheRead = try c.decodeIfPresent(String.self, forKey: .inputCacheRead)
+                inputCacheWrite = try c.decodeIfPresent(String.self, forKey: .inputCacheWrite)
+                // Lossy: an unexpected shape must not fail the whole model list.
+                overrides = try? c.decodeIfPresent([CatalogPriceOverride].self, forKey: .overrides)
             }
         }
 

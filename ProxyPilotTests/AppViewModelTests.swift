@@ -2983,6 +2983,28 @@ final class AppViewModelTests: XCTestCase {
         XCTAssertEqual(vm.sessionPricedRequestCount, 1)
     }
 
+    func testSessionEstimatedCostAppliesLongPromptPricingPerRequest() throws {
+        let vm = AppViewModel(defaults: defaults)
+        vm.upstreamModels = [
+            UpstreamModel(id: "model-a", contextLength: nil, promptPricePer1M: 1.0, completionPricePer1M: 0,
+                          longPromptPricing: [.init(minimumPromptTokens: 100_000, promptPricePer1M: 5.0)])
+        ]
+        // Two requests under the threshold must not add up to a long prompt.
+        for tokens in [60_000, 60_000, 200_000] {
+            vm.sessionReportCard.record(.init(
+                timestamp: Date(),
+                model: "model-a",
+                promptTokens: tokens,
+                completionTokens: 0,
+                durationSeconds: 0.2,
+                path: "/v1/chat/completions",
+                wasStreaming: false
+            ))
+        }
+
+        XCTAssertEqual(try XCTUnwrap(vm.sessionEstimatedCostUSD), 0.06 + 0.06 + 1.0, accuracy: 0.000001)
+    }
+
     func testSessionEstimatedCostUsesDeepSeekKnownPricingWithExplicitCacheSplit() throws {
         defaults.set(UpstreamProvider.deepSeek.rawValue, forKey: ProviderManager.upstreamProviderDefaultsKey)
         let vm = AppViewModel(defaults: defaults)

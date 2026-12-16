@@ -14,6 +14,8 @@ public struct UpstreamModel: Identifiable, Hashable, Sendable, Codable {
     /// misses include these tokens; priced writes replace their ordinary input
     /// charge rather than being billed a second time.
     public let promptCacheWritePricePer1M: Double?
+    /// Replacement rates for long prompts; empty when pricing is flat.
+    public let longPromptPricing: [LongPromptPricing]
     public let inputModalities: [String]?
     public let outputModalities: [String]?
     public let maximumOutputTokens: Int?
@@ -33,8 +35,10 @@ public struct UpstreamModel: Identifiable, Hashable, Sendable, Codable {
         catalogAddedAt: Date? = nil,
         inputModalities: [String]? = nil,
         outputModalities: [String]? = nil,
-        maximumOutputTokens: Int? = nil
+        maximumOutputTokens: Int? = nil,
+        longPromptPricing: [LongPromptPricing] = []
     ) {
+        self.longPromptPricing = longPromptPricing
         self.inputModalities = inputModalities
         self.outputModalities = outputModalities
         self.maximumOutputTokens = maximumOutputTokens
@@ -55,6 +59,7 @@ public struct UpstreamModel: Identifiable, Hashable, Sendable, Codable {
         case id, contextLength, promptPricePer1M, completionPricePer1M
         case promptCacheHitPricePer1M, promptCacheMissPricePer1M, promptCacheWritePricePer1M
         case supportedParameters, displayName, lab, catalogAddedAt, inputModalities, outputModalities, maximumOutputTokens
+        case longPromptPricing
     }
 
     public init(from decoder: Decoder) throws {
@@ -73,7 +78,8 @@ public struct UpstreamModel: Identifiable, Hashable, Sendable, Codable {
             catalogAddedAt: try c.decodeIfPresent(Date.self, forKey: .catalogAddedAt),
             inputModalities: try c.decodeIfPresent([String].self, forKey: .inputModalities),
             outputModalities: try c.decodeIfPresent([String].self, forKey: .outputModalities),
-            maximumOutputTokens: try c.decodeIfPresent(Int.self, forKey: .maximumOutputTokens)
+            maximumOutputTokens: try c.decodeIfPresent(Int.self, forKey: .maximumOutputTokens),
+            longPromptPricing: try c.decodeIfPresent([LongPromptPricing].self, forKey: .longPromptPricing) ?? []
         )
     }
 
@@ -108,7 +114,8 @@ public struct UpstreamModel: Identifiable, Hashable, Sendable, Codable {
             promptCacheWritePricePer1M: promptCacheWritePricePer1M,
             supportedParameters: supportedParameters,
             displayName: displayName, lab: lab, catalogAddedAt: catalogAddedAt,
-            inputModalities: inputModalities, outputModalities: outputModalities, maximumOutputTokens: maximumOutputTokens
+            inputModalities: inputModalities, outputModalities: outputModalities, maximumOutputTokens: maximumOutputTokens,
+            longPromptPricing: longPromptPricing
         )
     }
 
@@ -180,31 +187,60 @@ public struct UpstreamModel: Identifiable, Hashable, Sendable, Codable {
         promptCacheMissTokens: Int?,
         promptCacheWriteTokens: Int? = nil
     ) -> Double? {
+        // Cached tokens count toward a long-prompt threshold. The split counters
+        // are a floor for reporters whose prompt total leaves cached input out.
+        let (splitTokens, overflowed) = max(promptCacheHitTokens ?? 0, 0)
+            .addingReportingOverflow(max(promptCacheMissTokens ?? 0, 0))
+        let rates = rates(forPromptTokens: max(promptTokens, overflowed ? Int.max : splitTokens))
+
         if let promptCacheHitTokens, let promptCacheMissTokens,
-           promptCacheHitPricePer1M != nil || promptCacheMissPricePer1M != nil || promptCacheWritePricePer1M != nil {
+           rates.cacheHit != nil || rates.cacheMiss != nil || rates.cacheWrite != nil {
             let sanitizedHitTokens = max(promptCacheHitTokens, 0)
             let sanitizedMissTokens = max(promptCacheMissTokens, 0)
             // Writes are a subset of normalized misses in both OpenAI-compatible
             // (prompt minus reads) and native Anthropic (input plus writes) usage.
             // Without a write price, retain the standard input estimate instead
             // of treating missing price metadata as a free cache write.
-            let pricedWriteTokens = promptCacheWritePricePer1M == nil
+            let pricedWriteTokens = rates.cacheWrite == nil
                 ? 0 : min(max(promptCacheWriteTokens ?? 0, 0), sanitizedMissTokens)
             let sanitizedCompletionTokens = max(completionTokens, 0)
-            let hitCost = (Double(sanitizedHitTokens) / 1_000_000) * (promptCacheHitPricePer1M ?? promptPricePer1M ?? 0)
-            let missCost = (Double(sanitizedMissTokens - pricedWriteTokens) / 1_000_000) * (promptCacheMissPricePer1M ?? promptPricePer1M ?? 0)
-            let writeCost = (Double(pricedWriteTokens) / 1_000_000) * (promptCacheWritePricePer1M ?? 0)
-            let completionCost = (Double(sanitizedCompletionTokens) / 1_000_000) * (completionPricePer1M ?? 0)
+            let hitCost = (Double(sanitizedHitTokens) / 1_000_000) * (rates.cacheHit ?? rates.prompt ?? 0)
+            let missCost = (Double(sanitizedMissTokens - pricedWriteTokens) / 1_000_000) * (rates.cacheMiss ?? rates.prompt ?? 0)
+            let writeCost = (Double(pricedWriteTokens) / 1_000_000) * (rates.cacheWrite ?? 0)
+            let completionCost = (Double(sanitizedCompletionTokens) / 1_000_000) * (rates.completion ?? 0)
             return hitCost + missCost + writeCost + completionCost
         }
 
-        guard promptPricePer1M != nil || completionPricePer1M != nil else { return nil }
+        guard rates.prompt != nil || rates.completion != nil else { return nil }
         let sanitizedPromptTokens = max(promptTokens, 0)
         let sanitizedCompletionTokens = max(completionTokens, 0)
 
-        let promptCost = (Double(sanitizedPromptTokens) / 1_000_000) * (promptPricePer1M ?? 0)
-        let completionCost = (Double(sanitizedCompletionTokens) / 1_000_000) * (completionPricePer1M ?? 0)
+        let promptCost = (Double(sanitizedPromptTokens) / 1_000_000) * (rates.prompt ?? 0)
+        let completionCost = (Double(sanitizedCompletionTokens) / 1_000_000) * (rates.completion ?? 0)
         return promptCost + completionCost
+    }
+
+    private struct Rates {
+        var prompt, completion, cacheHit, cacheMiss, cacheWrite: Double?
+    }
+
+    /// Base rates, replaced by the highest long-prompt tier this length exceeds.
+    private func rates(forPromptTokens tokens: Int) -> Rates {
+        var rates = Rates(prompt: promptPricePer1M, completion: completionPricePer1M,
+                          cacheHit: promptCacheHitPricePer1M, cacheMiss: promptCacheMissPricePer1M,
+                          cacheWrite: promptCacheWritePricePer1M)
+        guard let tier = longPromptPricing
+            .filter({ tokens > $0.minimumPromptTokens })
+            .max(by: { $0.minimumPromptTokens < $1.minimumPromptTokens }) else { return rates }
+        rates.prompt = tier.promptPricePer1M ?? rates.prompt
+        rates.completion = tier.completionPricePer1M ?? rates.completion
+        rates.cacheHit = tier.promptCacheHitPricePer1M ?? rates.cacheHit
+        rates.cacheWrite = tier.promptCacheWritePricePer1M ?? rates.cacheWrite
+        // Uncached input is billed at the prompt rate wherever reads are priced apart.
+        if rates.cacheHit != nil || rates.cacheMiss != nil {
+            rates.cacheMiss = tier.promptPricePer1M ?? rates.cacheMiss
+        }
+        return rates
     }
 
     public var pricingPerMillionLabel: String? {
