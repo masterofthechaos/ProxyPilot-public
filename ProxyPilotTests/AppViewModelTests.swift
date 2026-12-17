@@ -428,14 +428,14 @@ final class AppViewModelTests: XCTestCase {
         let vm = AppViewModel(defaults: defaults)
         vm.promptCachingMode = .computeCacheHints
 
-        for provider in [UpstreamProvider.ollama, .lmStudio] {
+        for provider in [UpstreamProvider.ollama, .lmStudio, .rapidMLX] {
             vm.upstreamProvider = provider
             XCTAssertTrue(vm.promptCachingProviderStatusText.contains("removes volatile Claude billing metadata"))
         }
     }
 
     func testLocalModelChecksNeverReadCredentials() async throws {
-        for provider in [UpstreamProvider.ollama, .lmStudio] {
+        for provider in [UpstreamProvider.ollama, .lmStudio, .rapidMLX] {
             let server = NIOProxyServer()
             let port = try await server.start(config: ProxyConfiguration(
                 port: 0, upstreamProvider: provider, allowedModels: ["local-fixture"], requiresAuth: false
@@ -461,7 +461,7 @@ final class AppViewModelTests: XCTestCase {
     }
 
     func testLocalXcodeConfigurationDoesNotReadDeniedCredential() throws {
-        for provider in [UpstreamProvider.ollama, .lmStudio] {
+        for provider in [UpstreamProvider.ollama, .lmStudio, .rapidMLX] {
             var credentialReads = 0
             let vm = AppViewModel(defaults: defaults, localCredentialResolver: {
                 credentialReads += 1
@@ -482,7 +482,7 @@ final class AppViewModelTests: XCTestCase {
     }
 
     func testLocalXcodeConfigurationHonorsExplicitAuthentication() throws {
-        for provider in [UpstreamProvider.ollama, .lmStudio] {
+        for provider in [UpstreamProvider.ollama, .lmStudio, .rapidMLX] {
             var credentialReads = 0
             let vm = AppViewModel(defaults: defaults, localCredentialResolver: {
                 credentialReads += 1
@@ -2622,12 +2622,13 @@ final class AppViewModelTests: XCTestCase {
     }
 
     func testLocalProvidersDontRequireKeys() {
-        let localProviders: [UpstreamProvider] = [.ollama, .lmStudio, .nineRouter]
+        let localProviders: [UpstreamProvider] = [.ollama, .lmStudio, .rapidMLX, .nineRouter]
         for provider in localProviders {
             XCTAssertFalse(provider.requiresAPIKey, "\(provider.title) should not require API key")
         }
         XCTAssertNil(UpstreamProvider.ollama.keychainKey)
         XCTAssertNil(UpstreamProvider.lmStudio.keychainKey)
+        XCTAssertNil(UpstreamProvider.rapidMLX.keychainKey)
         XCTAssertEqual(UpstreamProvider.nineRouter.keychainKey, .nineRouterAPIKey)
     }
 

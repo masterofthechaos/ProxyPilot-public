@@ -99,6 +99,7 @@ struct UpstreamProviderTests {
 
     @Test func ollamaIsLocal() { #expect(UpstreamProvider.ollama.isLocal == true) }
     @Test func lmStudioIsLocal() { #expect(UpstreamProvider.lmStudio.isLocal == true) }
+    @Test func rapidMLXIsLocal() { #expect(UpstreamProvider.rapidMLX.isLocal == true) }
     @Test func nineRouterIsLocal() { #expect(UpstreamProvider.nineRouter.isLocal == true) }
     @Test func cloudProvidersAreNotLocal() {
         for provider in [UpstreamProvider.zAI, .openRouter, .openAI, .xAI, .chutes, .groq, .google, .deepSeek, .mistral, .miniMax, .miniMaxCN, .qwen] {
@@ -108,6 +109,7 @@ struct UpstreamProviderTests {
     @Test func localProvidersDoNotRequireAPIKey() {
         #expect(UpstreamProvider.ollama.requiresAPIKey == false)
         #expect(UpstreamProvider.lmStudio.requiresAPIKey == false)
+        #expect(UpstreamProvider.rapidMLX.requiresAPIKey == false)
         #expect(UpstreamProvider.nineRouter.requiresAPIKey == false)
     }
     @Test func cloudProvidersRequireAPIKey() {
@@ -127,14 +129,17 @@ struct UpstreamProviderTests {
     @Test func secretKeyMappingForLocalProvidersIsNil() {
         #expect(UpstreamProvider.ollama.secretKey == nil)
         #expect(UpstreamProvider.lmStudio.secretKey == nil)
+        #expect(UpstreamProvider.rapidMLX.secretKey == nil)
     }
     @Test func ollamaDefaultURL() { #expect(UpstreamProvider.ollama.defaultAPIBaseURL == "http://localhost:11434/v1") }
     @Test func lmStudioDefaultURL() { #expect(UpstreamProvider.lmStudio.defaultAPIBaseURL == "http://localhost:1234/v1") }
+    @Test func rapidMLXDefaultURL() { #expect(UpstreamProvider.rapidMLX.defaultAPIBaseURL == "http://localhost:8000/v1") }
     @Test func nineRouterDefaultURL() { #expect(UpstreamProvider.nineRouter.defaultAPIBaseURL == "http://localhost:20128/v1") }
     @Test func googleDefaultURL() { #expect(UpstreamProvider.google.defaultAPIBaseURL == "https://generativelanguage.googleapis.com/v1beta/openai") }
     @Test func qwenDefaultURL() { #expect(UpstreamProvider.qwen.defaultAPIBaseURL == "https://dashscope-intl.aliyuncs.com/compatible-mode/v1") }
     @Test func ollamaTitle() { #expect(UpstreamProvider.ollama.title == "Ollama") }
     @Test func lmStudioTitle() { #expect(UpstreamProvider.lmStudio.title == "LM Studio") }
+    @Test func rapidMLXTitle() { #expect(UpstreamProvider.rapidMLX.title == "Rapid-MLX") }
     @Test func nineRouterTitle() { #expect(UpstreamProvider.nineRouter.title == "9Router") }
     @Test func googleUsesProviderSpecificChatPath() {
         #expect(UpstreamProvider.google.chatCompletionsPath == "/chat/completions")

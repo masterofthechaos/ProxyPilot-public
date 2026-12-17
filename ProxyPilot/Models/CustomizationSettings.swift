@@ -171,6 +171,7 @@ enum KeysProviderViewItem: String, CaseIterable, Identifiable {
     case nineRouter = "9router"
     case ollama = "ollama"
     case lmStudio = "lmstudio"
+    case rapidMLX = "rapid-mlx"
 
     var id: Self { self }
 
@@ -194,7 +195,7 @@ enum KeysProviderViewItem: String, CaseIterable, Identifiable {
             return "9Router local gateway setup row. No ProxyPilot API key required."
         case .omlx:
             return "Local inference with an optional oMLX API key and native Messages routing."
-        case .ollama, .lmStudio:
+        case .ollama, .lmStudio, .rapidMLX:
             return "Local provider setup row. No ProxyPilot API key required."
         default:
             return "Provider API key row."

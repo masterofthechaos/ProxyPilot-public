@@ -21,6 +21,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
     case nineRouter = "9router"
     case ollama     = "ollama"
     case lmStudio   = "lmstudio"
+    case rapidMLX   = "rapid-mlx"
 
     public var id: String { rawValue }
 
@@ -45,6 +46,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
         case .nineRouter: return "9Router"
         case .ollama:     return "Ollama"
         case .lmStudio:   return "LM Studio"
+        case .rapidMLX:   return "Rapid-MLX"
         }
     }
 
@@ -69,6 +71,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
         case .nineRouter: return "http://localhost:20128/v1"
         case .ollama:     return "http://localhost:11434/v1"
         case .lmStudio:   return "http://localhost:1234/v1"
+        case .rapidMLX:   return "http://localhost:8000/v1"
         }
     }
 
@@ -265,7 +268,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
     /// Whether this provider runs on the local machine (no cloud API).
     public var isLocal: Bool {
         switch self {
-        case .nineRouter, .ollama, .lmStudio, .omlx: return true
+        case .nineRouter, .ollama, .lmStudio, .omlx, .rapidMLX: return true
         default: return false
         }
     }
@@ -273,7 +276,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
     /// Whether every discovered model may be selected automatically.
     public var autoSelectDiscoveredModels: Bool {
         switch self {
-        case .nineRouter, .ollama, .lmStudio, .omlx: return true
+        case .nineRouter, .ollama, .lmStudio, .omlx, .rapidMLX: return true
         default: return false
         }
     }
@@ -288,7 +291,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
     /// true local-inference runtimes qualify.
     public var supportsContextCompaction: Bool {
         switch self {
-        case .ollama, .lmStudio, .omlx: return true
+        case .ollama, .lmStudio, .omlx, .rapidMLX: return true
         default: return false
         }
     }
@@ -312,7 +315,7 @@ public enum UpstreamProvider: String, CaseIterable, Identifiable, Sendable {
         case .miniMaxCN:  return SecretKey.minimaxCNAPIKey
         case .qwen:       return SecretKey.qwenAPIKey
         case .nineRouter: return SecretKey.nineRouterAPIKey
-        case .ollama, .lmStudio:
+        case .ollama, .lmStudio, .rapidMLX:
             return nil
         }
     }
