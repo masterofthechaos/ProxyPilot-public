@@ -107,6 +107,7 @@ The experimental GitHub Copilot integration was removed in v1.15.1. Independentl
 | Ollama | Local | No |
 | LM Studio | Local | No |
 | oMLX | Local | No |
+| Rapid-MLX | Local | No |
 
 ## Supported Routes
 

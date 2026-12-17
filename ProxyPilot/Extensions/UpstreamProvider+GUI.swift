@@ -23,7 +23,7 @@ extension UpstreamProvider {
         case .miniMaxCN: return URL(string: "https://platform.minimaxi.com")
         case .qwen: return Self.qwenInternationalAPIKeyPageURL
         case .nineRouter: return URL(string: "https://9router.com")
-        case .ollama, .lmStudio: return nil
+        case .ollama, .lmStudio, .rapidMLX: return nil
         }
     }
 
@@ -59,7 +59,7 @@ extension UpstreamProvider {
         case .miniMaxCN: return .minimaxCNAPIKey
         case .qwen: return .qwenAPIKey
         case .nineRouter: return .nineRouterAPIKey
-        case .ollama, .lmStudio: return nil
+        case .ollama, .lmStudio, .rapidMLX: return nil
         }
     }
 
