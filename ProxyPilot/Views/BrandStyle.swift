@@ -48,25 +48,43 @@ struct ProxyPilotBrandMark: View {
 /// against the dark base but washes out to grey against white, so light mode swaps it
 /// for the palette's violet.
 private struct ProxyPilotAmbientBackground: ViewModifier {
+    let showsHolidayDecorations: Bool
+    let toolbarIsOpaque: Bool
     @EnvironmentObject private var vm: AppViewModel
     @Environment(\.colorScheme) private var colorScheme
 
     private var washOpacity: Double {
-        colorScheme == .dark ? 0.14 : 0.18
+        colorScheme == .dark ? 0.14 : 0.18 * LightModeVibrance.boost
     }
 
     private var topTrailingTint: Color {
-        colorScheme == .dark ? vm.gradientPreset.colors[0] : vm.gradientPreset.colors[1]
+        colorScheme == .dark ? vm.activeGradientPreset.colors[0] : vm.activeGradientPreset.colors[1]
     }
 
     private var bottomLeadingTint: Color {
-        vm.gradientPreset.colors[2]
+        vm.activeGradientPreset.colors[2]
+    }
+
+    private var baseColor: Color {
+        vm.activeGradientPreset.baseHex(for: colorScheme).map { Color(proxyPilotHex: $0) }
+            ?? Color(nsColor: .windowBackgroundColor)
     }
 
     func body(content: Content) -> some View {
         content.background {
+            if showsHolidayDecorations && vm.holidayDecorationsEnabled {
+                GeometryReader { geometry in
+                    HolidayDecorations(
+                        preset: vm.activeGradientPreset,
+                        lightsTopInset: toolbarIsOpaque ? geometry.safeAreaInsets.top : 0
+                    )
+                    .ignoresSafeArea()
+                }
+            }
+        }
+        .background {
             ZStack {
-                Color(nsColor: .windowBackgroundColor)
+                baseColor
 
                 RadialGradient(
                     colors: [topTrailingTint.opacity(washOpacity), .clear],
@@ -84,12 +102,25 @@ private struct ProxyPilotAmbientBackground: ViewModifier {
             }
             .ignoresSafeArea()
         }
+        .overlay {
+            if showsHolidayDecorations && vm.holidayDecorationsEnabled {
+                HolidayFireworks(preset: vm.activeGradientPreset)
+            }
+        }
     }
 }
 
 extension View {
-    func proxyPilotAmbientBackground() -> some View {
-        modifier(ProxyPilotAmbientBackground())
+    /// Only one background per window should show decorations; each one animates.
+    /// Under an opaque toolbar the lights hang from its lower edge instead of the window's.
+    func proxyPilotAmbientBackground(
+        showsHolidayDecorations: Bool = false,
+        toolbarIsOpaque: Bool = false
+    ) -> some View {
+        modifier(ProxyPilotAmbientBackground(
+            showsHolidayDecorations: showsHolidayDecorations,
+            toolbarIsOpaque: toolbarIsOpaque
+        ))
     }
 
     @ViewBuilder

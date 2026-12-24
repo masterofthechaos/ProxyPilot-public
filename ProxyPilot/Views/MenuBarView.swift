@@ -4,13 +4,16 @@ import ProxyPilotCore
 private struct SessionStatsView: View {
     @ObservedObject var state: LocalProxyState
     @ObservedObject var reportCard: SessionReportCard
+    let external: Bool
     let upstreamProviderTitle: String
     let estimatedCostText: String?
 
     var body: some View {
-        if state.sessionRequestCount > 0 {
+        let count = external ? reportCard.totalRequests : state.sessionRequestCount
+        let model = external ? (reportCard.requests.last?.model ?? "") : state.lastModelSeen
+        if count > 0 {
             HStack(spacing: 4) {
-                Text("\(state.sessionRequestCount) req")
+                Text("\(count) req")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if reportCard.totalTokens > 0 {
@@ -29,18 +32,18 @@ private struct SessionStatsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if !state.lastModelSeen.isEmpty {
+                if !model.isEmpty {
                     Text("·")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if !state.lastUpstreamModelUsed.isEmpty && state.lastUpstreamModelUsed != state.lastModelSeen {
+                    if !external && !state.lastUpstreamModelUsed.isEmpty && state.lastUpstreamModelUsed != model {
                         Text("\(state.lastModelSeen) → \(state.lastUpstreamModelUsed)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } else {
-                        Text(state.lastModelSeen)
+                        Text(model)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -236,6 +239,7 @@ struct MenuBarView: View {
                 SessionStatsView(
                     state: vm.localProxyState,
                     reportCard: vm.sessionReportCard,
+                    external: vm.showsExternalSession,
                     // The serving provider, not the configured one. The model
                     // beside it has always been observed traffic, so pairing it
                     // with the GUI's Xcode provider produced a sentence whose

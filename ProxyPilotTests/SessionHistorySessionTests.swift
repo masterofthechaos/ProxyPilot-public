@@ -38,6 +38,16 @@ final class SessionHistorySessionTests: XCTestCase {
         XCTAssertNil(decoded.requests[1].promptCacheApplied)
     }
 
+    func testRepoGPSCaptureFollowsCLIConsentAndPreservesExistingRecords() {
+        let session = SessionHistorySession(id: "run", source: "RepoGPS", requests: [])
+        XCTAssertEqual(session.inputOutputLogAvailability(masterLoggingEnabled: true,
+            cliLoggingEnabled: false, matchingRecordCount: 0), .cliCaptureDisabled)
+        XCTAssertEqual(session.inputOutputLogAvailability(masterLoggingEnabled: true,
+            cliLoggingEnabled: true, matchingRecordCount: 0), .enabledWaitingForRecords)
+        XCTAssertEqual(session.inputOutputLogAvailability(masterLoggingEnabled: true,
+            cliLoggingEnabled: false, matchingRecordCount: 2), .hasRecords(count: 2))
+    }
+
     func testRepoGPSSourceUsesProductLabel() {
         let session = SessionHistorySession(id: "repogps-run", source: "repogps", requests: [])
         XCTAssertEqual(session.sourceLabel, "RepoGPS")

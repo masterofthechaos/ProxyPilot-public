@@ -12,8 +12,45 @@ final class AppViewModelTests: XCTestCase {
         vm.gradientPreset = .sunset
         XCTAssertEqual(defaults.string(forKey: ProxyPilotGradientPreset.defaultsKey), "sunset")
         XCTAssertEqual(AppViewModel(defaults: defaults).gradientPreset, .sunset)
-        XCTAssertEqual(ProxyPilotGradientPreset.allCases.count, 2)
-        XCTAssertNotEqual(ProxyPilotGradientPreset.violet.hexColors, ProxyPilotGradientPreset.sunset.hexColors)
+        XCTAssertEqual(ProxyPilotGradientPreset.allCases, [.violet, .sunset, .evergreen, .gilded])
+        XCTAssertEqual(Set(ProxyPilotGradientPreset.allCases.map(\.hexColors)).count, 4)
+        for preset in ProxyPilotGradientPreset.allCases {
+            XCTAssertEqual(preset.hexColors.count, 3)
+            XCTAssertTrue(preset.hexColors.allSatisfy { ProxyPilotAccentColor.normalizedHex($0) == $0 })
+        }
+        vm.gradientPreset = .gilded
+        vm.resetAllViewCustomizations()
+        XCTAssertEqual(vm.gradientPreset, .violet)
+    }
+
+    func testOnlyGildedPresetReplacesTheWindowBase() {
+        XCTAssertEqual(ProxyPilotGradientPreset.gilded.baseHex(for: .dark), "#0A0A0A")
+        XCTAssertEqual(ProxyPilotGradientPreset.gilded.baseHex(for: .light), "#FFFFFF")
+        for preset in ProxyPilotGradientPreset.allCases where preset != .gilded {
+            XCTAssertNil(preset.baseHex(for: .dark))
+            XCTAssertNil(preset.baseHex(for: .light))
+        }
+    }
+
+    func testLightModeBoostsDecorativeSaturationByThirtyPercent() {
+        XCTAssertEqual(LightModeVibrance.saturation(0.5, for: .light), 0.65, accuracy: 0.0001)
+        XCTAssertEqual(LightModeVibrance.saturation(0.9, for: .light), 1)
+        XCTAssertEqual(LightModeVibrance.saturation(0.5, for: .dark), 0.5)
+        let violet = Color(proxyPilotHex: "#B27DFB")
+        XCTAssertEqual(violet.vibrant(for: .dark), violet)
+        let before = NSColor(violet).usingColorSpace(.sRGB)!
+        let after = NSColor(violet.vibrant(for: .light)).usingColorSpace(.sRGB)!
+        XCTAssertEqual(after.saturationComponent, before.saturationComponent * 1.3, accuracy: 0.01)
+        XCTAssertEqual(after.hueComponent, before.hueComponent, accuracy: 0.01)
+    }
+
+    func testHolidayDecorationsDefaultOnPersistAndReset() {
+        let vm = AppViewModel(defaults: defaults)
+        XCTAssertTrue(vm.holidayDecorationsEnabled)
+        vm.holidayDecorationsEnabled = false
+        XCTAssertFalse(AppViewModel(defaults: defaults).holidayDecorationsEnabled)
+        vm.resetAllViewCustomizations()
+        XCTAssertTrue(vm.holidayDecorationsEnabled)
     }
 
     func testAgentSetupDoesNotClaimVerificationWithoutRegistration() {
@@ -2708,6 +2745,55 @@ final class AppViewModelTests: XCTestCase {
             return
         }
         XCTAssertTrue(message.contains("not_set"))
+    }
+
+    func testActiveLeaseSelectsOnlyItsRepoGPSSessionEvenBeforeFirstRequest() {
+        let id = UUID()
+        let record = RequestRecord(model: "other", promptTokens: 100, completionTokens: 10,
+            durationSeconds: 5, path: "/v1/chat/completions", wasStreaming: true)
+        let other = SessionReportEvent(source: "cli", sessionID: id.uuidString, record: record)
+        let scope = AppViewModel.ExternalSession.select(from: [other], activeRepoGPS: id)
+        XCTAssertNotEqual(scope, AppViewModel.ExternalSession(other))
+        XCTAssertEqual(scope, AppViewModel.ExternalSession(source: "repogps", id: id.uuidString.lowercased()))
+        XCTAssertEqual(AppViewModel.ExternalSession.select(from: [], activeRepoGPS: id), scope)
+        XCTAssertEqual(AppViewModel.ExternalSession.select(from: [other], activeRepoGPS: nil),
+                       AppViewModel.ExternalSession(other))
+    }
+
+    func testHomeFollowsOneSessionAcrossJournalRefreshes() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("session-report.jsonl")
+        let vm = AppViewModel(defaults: defaults, sessionReportURL: url)
+        func append(_ source: String, _ id: String, _ time: Double, _ tokens: Int) throws {
+            try SessionReportStore.append(.init(source: source, sessionID: id, record: .init(
+                timestamp: Date(timeIntervalSince1970: time), model: id, providerReportedCostUSD: 0.01,
+                promptTokens: tokens, completionTokens: 2, promptCacheHitTokens: tokens - 1, promptCacheMissTokens: 1,
+                durationSeconds: time, path: "/v1/chat/completions", wasStreaming: true)), to: url)
+        }
+        try append("xcode-agent", "old", 1, 100000)
+        await (try XCTUnwrap(vm.importExternalSessionReportEvents())).value
+        XCTAssertEqual(vm.sessionReportCard.totalTokens, 100002)
+        try append("repogps", "current", 2, 20)
+        await (try XCTUnwrap(vm.importExternalSessionReportEvents())).value
+        XCTAssertEqual(vm.sessionReportCard.completedRequests, 1)
+        XCTAssertEqual(vm.sessionReportCard.totalTokens, 22)
+        XCTAssertEqual(vm.sessionReportCard.totalPromptCacheHitTokens, 19)
+        XCTAssertEqual(vm.sessionLatencySummary?.p95, 2)
+        XCTAssertEqual(vm.sessionEstimatedCostUSD, 0.01)
+        XCTAssertEqual(vm.sessionCostMetricLabel, "Reported Cost")
+        try append("repogps", "other", 3, 50)
+        await (try XCTUnwrap(vm.importExternalSessionReportEvents())).value
+        XCTAssertEqual(vm.sessionReportCard.totalTokens, 52)
+        try append("repogps", "current", 4, 30)
+        await (try XCTUnwrap(vm.importExternalSessionReportEvents())).value
+        XCTAssertEqual(vm.sessionReportCard.totalTokens, 54)
+        XCTAssertEqual(vm.sessionReportCard.completedRequests, 2)
+        XCTAssertEqual(vm.sessionReportCard.requests.map(\.model), ["current", "current"])
+        vm.resetSessionStats()
+        await (try XCTUnwrap(vm.importExternalSessionReportEvents())).value
+        XCTAssertEqual(vm.sessionReportCard.totalRequests, 0)
+        XCTAssertEqual(try SessionReportStore.readEvents(from: url).count, 4)
     }
 
     func testAttributedLiveRecordIsNotCountedAgainByJournalImporter() async throws {

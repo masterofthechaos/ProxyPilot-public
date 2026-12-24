@@ -71,6 +71,7 @@ final class AppViewModel: ObservableObject {
     private static let promptCachingModeDefaultsKey = "proxypilot.promptCaching.mode"
     private static let contextCompactionEnabledDefaultsKey = "proxypilot.contextCompaction.enabled"
     static let appearancePreferenceDefaultsKey = "proxypilot.customization.appearance"
+    static let holidayDecorationsEnabledDefaultsKey = "proxypilot.customization.holidayDecorations"
     static let proxyPilotAccentHexDefaultsKey = "proxypilot.customization.accentHex"
     static let showMenuBarExtraDefaultsKey = "proxypilot.customization.showMenuBarExtra"
     static let menuBarSectionOrderDefaultsKey = "proxypilot.customization.menuBarSectionOrder"
@@ -417,10 +418,68 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var sessionHistoryLoadError: String?
 
     var localProxyState: LocalProxyState { localProxyServer.state }
-    var sessionReportCard: SessionReportCard { localProxyServer.reportCard }
+    struct ExternalSession: Equatable {
+        let source: String
+        let id: String
+
+        init(source: String, id: String) {
+            self.source = source.lowercased()
+            self.id = UUID(uuidString: id)?.uuidString.lowercased() ?? id
+        }
+
+        init(_ event: SessionReportEvent) {
+            self.init(source: event.source, id: event.sessionID)
+        }
+
+        static func select(from events: [SessionReportEvent], activeRepoGPS: UUID?) -> Self? {
+            if let activeRepoGPS { return Self(source: "repogps", id: activeRepoGPS.uuidString) }
+            // Journal timestamps can tie within a second. Prefer the later append.
+            guard let latest = events.reversed().max(by: { $0.record.timestamp < $1.record.timestamp }),
+                  latest.source != "gui" else { return nil }
+            return Self(latest)
+        }
+    }
+
+    private var activeRepoGPSID: UUID? {
+        repoGPS.session.active ? repoGPS.session.lease?.sessionID : nil
+    }
+
+    // Never append external sessions into the GUI listener's live counters.
+    @Published private var externalReport: (scope: ExternalSession, card: SessionReportCard)?
+    private let waitingReport = SessionReportCard()
+
+    private var dashboardScope: ExternalSession? {
+        if let activeRepoGPSID { return ExternalSession(source: "repogps", id: activeRepoGPSID.uuidString) }
+        return localProxyState.isRunning ? nil : externalReport?.scope
+    }
+
+    var showsExternalSession: Bool { dashboardScope != nil }
+
+    var sessionReportCard: SessionReportCard {
+        guard let scope = dashboardScope else { return localProxyServer.reportCard }
+        guard let externalReport, externalReport.scope == scope else { return waitingReport }
+        return externalReport.card
+    }
+
+    var dashboardSessionLabel: String {
+        let label: String
+        if let scope = dashboardScope {
+            let client = SessionHistorySession.sourceLabel(for: scope.source)
+            let prefix = activeRepoGPSID == nil ? "Latest" : "Active"
+            label = "\(prefix) \(client) session · \(scope.id.prefix(8))"
+        } else {
+            label = "In-app proxy session"
+        }
+        let card = sessionReportCard
+        if card.totalRequests > card.requests.count {
+            return "\(label) · Usage, cost and latency cover the last \(card.requests.count) requests."
+        }
+        return label
+    }
 
     /// Reset session report card AND menu bar counters so both surfaces stay in sync.
     func resetSessionStats() {
+        externalReport = nil
         localProxyServer.reportCard.reset()
         localProxyServer.state.resetSessionTracking()
         localProxyServer.state.lastModelSeen = ""
@@ -968,6 +1027,9 @@ final class AppViewModel: ObservableObject {
     func resetAllViewCustomizations() {
         appearancePreference = .system
         gradientPreset = .violet
+        defaults.removeObject(forKey: SeasonalColorSchemeFlag.optOutDefaultsKey)
+        refreshSeasonalColorScheme()
+        holidayDecorationsEnabled = true
         proxyPilotAccentHex = ProxyPilotAccentColor.defaultHex
         liquidGlassEnabled = true
         dockTileInteractiveEnabled = true
@@ -1088,6 +1150,7 @@ final class AppViewModel: ObservableObject {
         defaults.removeObject(forKey: Self.promptCachingModeDefaultsKey)
         defaults.removeObject(forKey: Self.contextCompactionEnabledDefaultsKey)
         defaults.removeObject(forKey: Self.appearancePreferenceDefaultsKey)
+        defaults.removeObject(forKey: Self.holidayDecorationsEnabledDefaultsKey)
         defaults.removeObject(forKey: Self.proxyPilotAccentHexDefaultsKey)
         defaults.removeObject(forKey: Self.showMenuBarExtraDefaultsKey)
         defaults.removeObject(forKey: Self.menuBarSectionOrderDefaultsKey)
@@ -1168,6 +1231,9 @@ final class AppViewModel: ObservableObject {
         contextCompactionEnabled = false
         appearancePreference = .system
         gradientPreset = .violet
+        defaults.removeObject(forKey: SeasonalColorSchemeFlag.optOutDefaultsKey)
+        refreshSeasonalColorScheme()
+        holidayDecorationsEnabled = true
         proxyPilotAccentHex = ProxyPilotAccentColor.defaultHex
         showMenuBarExtra = true
         runInBackground = false
@@ -1700,10 +1766,54 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    /// The saved choice. Views read `activeGradientPreset`, which a seasonal scheme can cover.
     @Published var gradientPreset: ProxyPilotGradientPreset = .violet {
         didSet {
             defaults.set(gradientPreset.rawValue, forKey: ProxyPilotGradientPreset.defaultsKey)
             NSApp?.dockTile.display()
+        }
+    }
+
+    @Published private(set) var seasonalGradientPreset: ProxyPilotGradientPreset?
+    private var seasonalSchemeCancellable: AnyCancellable?
+
+    var activeGradientPreset: ProxyPilotGradientPreset {
+        seasonalGradientPreset ?? gradientPreset
+    }
+
+    /// A choice made during the season wins until the season ends.
+    func chooseGradientPreset(_ preset: ProxyPilotGradientPreset, now: Date = Date()) {
+        if SeasonalColorSchemeFlag.activePreset(defaults: defaults, at: now) != nil {
+            defaults.set(true, forKey: SeasonalColorSchemeFlag.optOutDefaultsKey)
+        }
+        gradientPreset = preset
+        refreshSeasonalColorScheme(now: now)
+    }
+
+    func refreshSeasonalColorScheme(now: Date = Date()) {
+        let preset = SeasonalColorSchemeFlag.activePreset(defaults: defaults, at: now)
+        guard preset != seasonalGradientPreset else { return }
+        seasonalGradientPreset = preset
+        NSApp?.dockTile.display()
+    }
+
+    /// Every boundary is a local midnight. The day-changed notification also arrives
+    /// after waking from a sleep that spanned one.
+    private func observeSeasonalColorSchemeBoundaries() {
+        let center = NotificationCenter.default
+        seasonalSchemeCancellable = Publishers.MergeMany(
+            center.publisher(for: .NSCalendarDayChanged),
+            center.publisher(for: .NSSystemClockDidChange),
+            center.publisher(for: .NSSystemTimeZoneDidChange)
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in self?.refreshSeasonalColorScheme() }
+    }
+
+    /// On by default; the decorations themselves only appear in season.
+    @Published var holidayDecorationsEnabled: Bool = true {
+        didSet {
+            defaults.set(holidayDecorationsEnabled, forKey: Self.holidayDecorationsEnabledDefaultsKey)
         }
     }
 
@@ -1846,7 +1956,7 @@ final class AppViewModel: ObservableObject {
     var recoveryState: RecoveryState { proxyLifecycle.recoveryState }
 
     var proxyPilotAccentColor: Color {
-        gradientPreset.colors[1]
+        activeGradientPreset.colors[1]
     }
 
     var shouldShowToolbarStatus: Bool {
@@ -2356,7 +2466,19 @@ final class AppViewModel: ObservableObject {
         sessionReportCard.modelLatencyBreakdown
     }
 
+    private var reportedSessionCost: Double? {
+        let requests = sessionReportCard.requests
+        guard !requests.isEmpty else { return nil }
+        var total = 0.0
+        for request in requests {
+            guard let cost = request.providerReportedCostUSD, cost.isFinite, cost >= 0 else { return nil }
+            total += cost
+        }
+        return total
+    }
+
     var sessionEstimatedCostUSD: Double? {
+        if let reportedSessionCost { return reportedSessionCost }
         let costs = sessionReportCard.requests.compactMap { estimatedCostUSD(for: $0) }
         guard !costs.isEmpty else { return nil }
         return costs.reduce(0, +)
@@ -2381,6 +2503,7 @@ final class AppViewModel: ObservableObject {
     }
 
     var sessionCostMetricLabel: String {
+        if reportedSessionCost != nil { return "Reported Cost" }
         switch sessionCostSource {
         case .openRouterEstimate:
             return String(localized: "OpenRouter Est.")
@@ -2413,6 +2536,7 @@ final class AppViewModel: ObservableObject {
 
     var sessionMenuCostText: String? {
         guard let amount = sessionEstimatedCostUSD else { return nil }
+        if reportedSessionCost != nil { return "reported \(formatUSD(amount))" }
         switch sessionCostSource {
         case .openRouterEstimate:
             return "OR est \(formatUSD(amount))"
@@ -2427,6 +2551,7 @@ final class AppViewModel: ObservableObject {
         let total = sessionReportCard.totalRequests
         guard total > 0 else { return "" }
 
+        if reportedSessionCost != nil { return "Cost reported by the provider for every displayed request." }
         let priced = sessionPricedRequestCount
         let dashboardNote = String(localized: "Check your API account dashboard for authoritative billing.")
         if priced == 0 {
@@ -3211,6 +3336,9 @@ final class AppViewModel: ObservableObject {
             rawValue: defaults.string(forKey: Self.appearancePreferenceDefaultsKey) ?? ""
         ) ?? .system
         gradientPreset = ProxyPilotGradientPreset(rawValue: defaults.string(forKey: ProxyPilotGradientPreset.defaultsKey) ?? "") ?? .violet
+        refreshSeasonalColorScheme()
+        observeSeasonalColorSchemeBoundaries()
+        holidayDecorationsEnabled = defaults.object(forKey: Self.holidayDecorationsEnabledDefaultsKey) as? Bool ?? true
         proxyPilotAccentHex = ProxyPilotAccentColor.normalizedHex(
             defaults.string(forKey: Self.proxyPilotAccentHexDefaultsKey) ?? ""
         ) ?? ProxyPilotAccentColor.defaultHex
@@ -3594,55 +3722,48 @@ final class AppViewModel: ObservableObject {
             let modificationDate: Date?
         }
         let files: [File]
+        let activeRepoGPSID: UUID?
     }
 
     private func currentSessionReportFingerprint() -> SessionReportImportFingerprint? {
         let urls = SessionReportStore.archiveURLs(for: sessionReportURL)
             + [sessionReportURL].filter { FileManager.default.fileExists(atPath: $0.path) }
-        guard !urls.isEmpty else { return nil }
+        guard !urls.isEmpty || externalReport != nil else { return nil }
         let files = urls.sorted { $0.path < $1.path }.map { url in
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            // The active URL is reused across polls. Its cached resource values
+            // can hide appends during rapid session switches.
+            let values = try? FileManager.default.attributesOfItem(atPath: url.path)
             return SessionReportImportFingerprint.File(
                 path: url.path,
-                fileSize: values?.fileSize.map(Int64.init),
-                modificationDate: values?.contentModificationDate
+                fileSize: (values?[.size] as? NSNumber)?.int64Value,
+                modificationDate: values?[.modificationDate] as? Date
             )
         }
-        return SessionReportImportFingerprint(files: files)
+        return SessionReportImportFingerprint(files: files, activeRepoGPSID: activeRepoGPSID)
     }
 
     private func applyExternalSessionReportEvents(_ events: [SessionReportEvent]) {
-        let latestGUIEventTimestamp = events
-            .filter { $0.source == "gui" }
-            .map(\.record.timestamp)
-            .max()
-        let externalEvents = events.filter { $0.source != "gui" && !suppressedExternalSessionIDs.contains($0.sessionID) }
-        guard let latestExternalEvent = externalEvents.max(by: {
-            $0.record.timestamp < $1.record.timestamp
-        }) else { return }
-
-        if let latestGUIEventTimestamp,
-           latestExternalEvent.record.timestamp < latestGUIEventTimestamp {
+        // Rebuild one session on each journal or lease change. Reusing the
+        // incremental import delta here loses earlier rows when a session resumes.
+        guard let scope = ExternalSession.select(from: events, activeRepoGPS: activeRepoGPSID) else {
+            externalReport = nil
             return
         }
+        let selected = events.filter {
+            $0.source.caseInsensitiveCompare(scope.source) == .orderedSame
+                && !suppressedExternalSessionIDs.contains($0.sessionID) && ExternalSession($0) == scope
+        }.sorted { $0.record.timestamp < $1.record.timestamp }
+        let card = SessionReportCard()
+        card.record(events: selected)
+        externalReport = (scope, card)
 
-        let latestSessionID = latestExternalEvent.sessionID
-        let newSessionEvents = externalEvents.filter {
-            $0.sessionID == latestSessionID && !importedExternalSessionEventIDs.contains($0.id)
-        }
-        guard !newSessionEvents.isEmpty else { return }
-
-        for event in newSessionEvents {
-            importedExternalSessionEventIDs.insert(event.id)
-            importedExternalSessionIDs.insert(event.sessionID)
-        }
-
-        let previousCount = localProxyServer.reportCard.totalRequests
-        localProxyServer.reportCard.record(events: newSessionEvents)
-        let lastModel = newSessionEvents.last(where: { !$0.record.model.isEmpty })?.record.model
+        // LocalProxyState also tracks in-flight work. Only add previously unseen
+        // events to that lifetime counter. Never reset a pending local request.
+        let fresh = selected.filter { importedExternalSessionEventIDs.insert($0.id).inserted }
+        importedExternalSessionIDs.formUnion(fresh.map(\.sessionID))
         localProxyServer.state.addImportedRequests(
-            count: localProxyServer.reportCard.totalRequests - previousCount,
-            lastModel: lastModel
+            count: fresh.count,
+            lastModel: fresh.last(where: { !$0.record.model.isEmpty })?.record.model
         )
     }
 

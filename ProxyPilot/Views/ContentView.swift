@@ -247,6 +247,12 @@ struct ContentView: View {
         }
     }
 
+    /// Only the sidebar layout on macOS 26 and later hides the toolbar background.
+    var toolbarIsOpaque: Bool {
+        if #available(macOS 26.0, *) { return usesCollapsedTopNavigation }
+        return true
+    }
+
     var usesCollapsedTopNavigation: Bool {
         usesNarrowStandaloneLayout
     }
@@ -280,7 +286,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .proxyPilotAmbientBackground()
+        .proxyPilotAmbientBackground(showsHolidayDecorations: true, toolbarIsOpaque: toolbarIsOpaque)
     }
 
     var collapsedSectionTabs: some View {

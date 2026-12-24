@@ -131,7 +131,7 @@ struct InputOutputLoggingSettingsView: View {
                         get: { vm.inputOutputLoggingCLIEnabled },
                         set: { vm.inputOutputLoggingCLIEnabled = $0 }
                     ),
-                    helper: "Save full input and output logging for traffic through ProxyPilot CLI. Logged inputs and outputs are only accessible via the GUI while this feature is in beta, regardless of how they're captured."
+                    helper: "Include future requests through ProxyPilot CLI, including RepoGPS and MCP. Saved content may include sensitive project data."
                 )
 
                 saveDurationSelector

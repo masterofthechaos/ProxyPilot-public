@@ -265,7 +265,7 @@ struct HomeDashboardView: View {
                     }
                 }
 
-                if let failure = vm.localProxyState.lastUpstreamFailure {
+                if !vm.showsExternalSession, let failure = vm.localProxyState.lastUpstreamFailure {
                     VStack(alignment: .leading, spacing: 2) {
                         Label("The last request failed", systemImage: "exclamationmark.triangle")
                             .font(.caption)
@@ -305,7 +305,7 @@ struct HomeDashboardView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Proxy Activity")
                 .font(.title2.weight(.semibold))
-            Text("Usage across clients. Xcode proxy and independent Epiphyte activity are shown separately; Session History shows individual sessions.")
+            Text(vm.dashboardSessionLabel)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -860,7 +860,8 @@ struct HomeDashboardView: View {
                                     requestDetailRow(label: "Cache write", value: "\(write)")
                                 }
                                 requestDetailRow(label: "Latency", value: formatLatency(request.durationSeconds))
-                                requestDetailRow(label: vm.sessionRequestCostLabel, value: vm.formatUSD(vm.estimatedCostUSD(for: request)))
+                                requestDetailRow(label: request.providerReportedCostUSD == nil ? vm.sessionRequestCostLabel : "Reported Cost",
+                                                 value: vm.formatUSD(request.providerReportedCostUSD ?? vm.estimatedCostUSD(for: request)))
 
                                 HStack {
                                     Spacer()
@@ -896,7 +897,7 @@ struct HomeDashboardView: View {
                                             .font(.caption2)
                                             .foregroundStyle(.green)
                                     }
-                                    Text(vm.formatUSD(vm.estimatedCostUSD(for: request)))
+                                    Text(vm.formatUSD(request.providerReportedCostUSD ?? vm.estimatedCostUSD(for: request)))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -970,15 +971,19 @@ struct HomeDashboardView: View {
 
     private var requestStatusDetail: some View {
         HStack(spacing: 7) {
-            tokenDirectionValue(
-                systemImage: "hourglass",
-                value: formatCompactInteger(vm.localProxyState.pendingRequestCount),
-                help: "Requests still running or waiting for a final response"
-            )
+            if !vm.showsExternalSession {
+                tokenDirectionValue(
+                    systemImage: "hourglass",
+                    value: formatCompactInteger(vm.localProxyState.pendingRequestCount),
+                    help: "Requests still running or waiting for a final response"
+                )
+            }
             tokenDirectionValue(
                 systemImage: "exclamationmark.triangle",
-                value: formatCompactInteger(vm.localProxyState.failedRequestCount),
-                help: "Requests that ended without a completed session record"
+                value: formatCompactInteger(vm.showsExternalSession
+                    ? vm.sessionReportCard.totalRequests - vm.sessionReportCard.completedRequests
+                    : vm.localProxyState.failedRequestCount),
+                help: "Failed or interrupted requests"
             )
         }
         .foregroundStyle(.secondary)

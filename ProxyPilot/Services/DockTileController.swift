@@ -154,7 +154,8 @@ enum ProxyPilotDockLEDMatrix {
 /// Dock overlay reads as part of the icon rather than something pasted on top.
 enum ProxyPilotDockPalette {
     private static var colors: [NSColor] {
-        let preset = ProxyPilotGradientPreset(rawValue: UserDefaults.standard.string(forKey: ProxyPilotGradientPreset.defaultsKey) ?? "") ?? .violet
+        let preset = SeasonalColorSchemeFlag.activePreset(defaults: .standard)
+            ?? ProxyPilotGradientPreset(rawValue: UserDefaults.standard.string(forKey: ProxyPilotGradientPreset.defaultsKey) ?? "") ?? .violet
         return preset.colors.map { NSColor($0) }
     }
     static var pink: NSColor { colors[0] }

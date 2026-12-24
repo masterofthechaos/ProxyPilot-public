@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import ProxyPilotCore
 
@@ -229,15 +230,60 @@ extension Color {
     }
 }
 
+/// Decorative color looks washed out on white, so light mode gets 30% more of it.
+enum LightModeVibrance {
+    static let boost = 1.3
+
+    static func saturation(_ saturation: CGFloat, for colorScheme: ColorScheme) -> CGFloat {
+        colorScheme == .dark ? saturation : min(1, saturation * boost)
+    }
+}
+
+extension Color {
+    func vibrant(for colorScheme: ColorScheme) -> Color {
+        guard colorScheme != .dark, let color = NSColor(self).usingColorSpace(.sRGB) else { return self }
+        return Color(nsColor: NSColor(
+            colorSpace: .sRGB,
+            hue: color.hueComponent,
+            saturation: LightModeVibrance.saturation(color.saturationComponent, for: colorScheme),
+            brightness: color.brightnessComponent,
+            alpha: color.alphaComponent
+        ))
+    }
+}
+
 /// Shared decorative palette. Semantic status colors keep their meaning.
 enum ProxyPilotGradientPreset: String, CaseIterable, Identifiable {
-    case violet, sunset
+    case violet, sunset, evergreen, gilded
     static let defaultsKey = "proxypilot.customization.gradientPreset"
     var id: Self { self }
-    var title: String { self == .violet ? "Violet & Indigo" : "Coral & Amber" }
+    var title: String {
+        switch self {
+        case .violet: return "Violet & Indigo"
+        case .sunset: return "Coral & Amber"
+        case .evergreen: return "Red & Green"
+        case .gilded: return "Gold with Black or White"
+        }
+    }
+    /// The middle color is the accent. Evergreen leads with green and keeps red last,
+    /// so highlights and the Dock activity ring never read as an error.
     var hexColors: [String] {
-        self == .violet ? ["#F678C0", "#B27DFB", "#7674FD"] : ["#F77791", "#ED7955", "#DDA33E"]
+        switch self {
+        case .violet: return ["#F678C0", "#B27DFB", "#7674FD"]
+        case .sunset: return ["#F77791", "#ED7955", "#DDA33E"]
+        case .evergreen: return ["#3DB56F", "#1F9457", "#D8434E"]
+        case .gilded: return ["#E8C766", "#B8891F", "#D4AF37"]
+        }
+    }
+    /// Window base color. Nil keeps the standard macOS window background.
+    func baseHex(for colorScheme: ColorScheme) -> String? {
+        guard self == .gilded else { return nil }
+        return colorScheme == .dark ? "#0A0A0A" : "#FFFFFF"
     }
     var colors: [Color] { hexColors.map { Color(proxyPilotHex: $0) } }
+    /// For the lights and fireworks.
+    func decorationColors(for colorScheme: ColorScheme) -> [Color] {
+        colors.map { $0.vibrant(for: colorScheme) }
+    }
     var gradient: LinearGradient { LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing) }
 }

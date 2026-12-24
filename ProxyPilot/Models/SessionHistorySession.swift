@@ -45,7 +45,15 @@ struct SessionHistorySession: Identifiable, Equatable, Sendable {
     var totalTokensFormatted: String { summary.totalTokensFormatted }
     var modelDistribution: [ModelCount] { summary.modelDistribution }
     var p95Latency: TimeInterval? { summary.p95Latency }
-    var sourceLabel: String { source.caseInsensitiveCompare("repogps") == .orderedSame ? "RepoGPS" : (source == "xcode-agent" ? "ProxyPilot Agent" : source.uppercased()) }
+    static func sourceLabel(for source: String) -> String {
+        switch source.lowercased() {
+        case "repogps": "RepoGPS"
+        case "xcode-agent": "ProxyPilot Agent"
+        case "epiphyte": "Epiphyte"
+        default: source.uppercased()
+        }
+    }
+    var sourceLabel: String { Self.sourceLabel(for: source) }
     var isRepoGPS: Bool { source.caseInsensitiveCompare("repogps") == .orderedSame }
 
     init(id: String, source: String, requests: [ProxyPilotCore.RequestRecord]) {
@@ -211,7 +219,7 @@ enum SessionHistorySensitiveCopy {
 extension SessionHistorySession {
     var usesCLIInputOutputCapture: Bool {
         let normalizedSource = source.lowercased()
-        return normalizedSource == "cli" || normalizedSource == "mcp"
+        return normalizedSource == "cli" || normalizedSource == "mcp" || isRepoGPS
     }
 
     func inputOutputLogAvailability(

@@ -39,18 +39,31 @@ struct CustomizationView: View {
             }
             .pickerStyle(.segmented)
 
-            Picker("App gradient", selection: $vm.gradientPreset) {
+            Picker("App gradient", selection: Binding(
+                get: { vm.activeGradientPreset },
+                set: { vm.chooseGradientPreset($0) }
+            )) {
                 ForEach(ProxyPilotGradientPreset.allCases) { preset in
                     Text(preset.title).tag(preset)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             RoundedRectangle(cornerRadius: 8)
-                .fill(vm.gradientPreset.gradient)
+                .fill(vm.activeGradientPreset.gradient)
                 .frame(height: 28)
-                .accessibilityLabel("\(vm.gradientPreset.title) gradient preview")
+                .accessibilityLabel("\(vm.activeGradientPreset.title) gradient preview")
             Text("Updates window washes, decorative highlights and the Dock activity ring throughout ProxyPilot. Status colors keep their meaning.")
                 .font(.caption).foregroundStyle(.secondary)
+            if vm.seasonalGradientPreset != nil {
+                Text("Holiday colors are on through January 6. Your usual choice, \(vm.gradientPreset.title), returns after that. Choose any gradient to switch now.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Toggle("Holiday decorations", isOn: $vm.holidayDecorationsEnabled)
+                .toggleStyle(.switch)
+            Text("Icicle lights, light snow and an occasional faint firework, from December 1 to January 6. Reduce Motion stops the animation and fireworks.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             Toggle(vm.liquidGlassPreferenceTitle, isOn: Binding(
                 get: { effectiveLiquidGlassEnabled },

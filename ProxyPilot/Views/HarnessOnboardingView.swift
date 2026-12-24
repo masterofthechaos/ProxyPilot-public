@@ -92,7 +92,7 @@ struct HarnessOnboardingView: View {
         HStack(spacing: 12) {
             Image(systemName: step.systemImage)
                 .font(.title2)
-                .foregroundStyle(vm.gradientPreset.colors[1])
+                .foregroundStyle(vm.activeGradientPreset.colors[1])
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -116,7 +116,7 @@ struct HarnessOnboardingView: View {
             ForEach(steps) { entry in
                 Circle()
                     .fill(entry.id == stepIndex
-                          ? AnyShapeStyle(vm.gradientPreset.colors[1])
+                          ? AnyShapeStyle(vm.activeGradientPreset.colors[1])
                           : AnyShapeStyle(.quaternary))
                     .frame(width: 6, height: 6)
             }
@@ -279,7 +279,7 @@ struct NewFeaturesPill: View {
 
     @State private var shimmerPhase: CGFloat = -1.0
 
-    private var brandGradient: LinearGradient { vm.gradientPreset.gradient }
+    private var brandGradient: LinearGradient { vm.activeGradientPreset.gradient }
 
     var body: some View {
         Button(action: action) {
@@ -347,9 +347,9 @@ struct NewFeaturesPill: View {
             LinearGradient(
                 colors: [
                     .clear,
-                    vm.gradientPreset.colors[0].opacity(0.45),
+                    vm.activeGradientPreset.colors[0].opacity(0.45),
                     .white.opacity(0.55),
-                    vm.gradientPreset.colors[2].opacity(0.45),
+                    vm.activeGradientPreset.colors[2].opacity(0.45),
                     .clear
                 ],
                 startPoint: .leading,
