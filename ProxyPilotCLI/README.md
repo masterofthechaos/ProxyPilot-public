@@ -223,7 +223,7 @@ proxypilot auth set --provider <provider> [--key <value>] [--stdin] [--json]
 
 If neither `--key` nor `--stdin` is passed, `auth set` prompts securely in a TTY.  
 Prefer `--stdin` for non-interactive use. Use `--key` only when shell history retention is acceptable.
-Local providers that do not accept ProxyPilot-managed credentials (`ollama`, `lmstudio`) are rejected with `E041`. `9router` does not require an upstream provider key, but `proxypilot auth set --provider 9router` can store an optional endpoint bearer token for 9Router gateways configured with `REQUIRE_API_KEY` or remote gateway auth.
+Local providers that do not accept ProxyPilot-managed credentials (`ollama`, `lmstudio`, `rapid-mlx`) are rejected with `E041`. `9router` does not require an upstream provider key, but `proxypilot auth set --provider 9router` can store an optional endpoint bearer token for 9Router gateways configured with `REQUIRE_API_KEY` or remote gateway auth.
 
 ---
 
@@ -410,6 +410,7 @@ The server inherits `--provider` and `--key` defaults but tools can override bot
 | 9Router | `9router` | `http://localhost:20128/v1` |
 | Ollama | `ollama` | `http://localhost:11434/v1` |
 | LM Studio | `lmstudio` | `http://localhost:1234/v1` |
+| Rapid-MLX | `rapid-mlx` | `http://localhost:8000/v1` |
 
 ---
 

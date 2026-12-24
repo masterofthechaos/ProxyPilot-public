@@ -106,7 +106,7 @@ private struct DeniedClientSecrets: SecretsProvider {
     }
 }
 
-@Test(arguments: [UpstreamProvider.ollama, .lmStudio, .openRouter])
+@Test(arguments: [UpstreamProvider.ollama, .lmStudio, .rapidMLX, .openRouter])
 func clientProbeUsesEffectiveListenerAuthentication(provider: UpstreamProvider) async throws {
     for (explicitAuth, upstreamKey) in [(false, Optional<String>.none), (true, nil), (false, "upstream-fixture")] {
         let config = ProxyConfiguration(

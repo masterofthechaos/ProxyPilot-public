@@ -213,7 +213,8 @@ final class PreflightService {
             ))
         }
 
-        if context.upstreamProvider == .ollama || context.upstreamProvider == .lmStudio || context.upstreamProvider == .nineRouter,
+        if context.upstreamProvider == .ollama || context.upstreamProvider == .lmStudio
+            || context.upstreamProvider == .rapidMLX || context.upstreamProvider == .nineRouter,
            let upstreamBaseURL {
             let reachable = !isLocalProviderPortAvailable(upstreamBaseURL)
             results.append(.init(
@@ -321,6 +322,8 @@ final class PreflightService {
             return "oMLX is not listening at \(baseURL.absoluteString). Start oMLX, load a model, and check its configured server URL."
         case .lmStudio:
             return "LM Studio is not listening at \(baseURL.absoluteString). Start LM Studio's local server and load an OpenAI-compatible model."
+        case .rapidMLX:
+            return "Rapid-MLX is not listening at \(baseURL.absoluteString). Start it with `rapid-mlx serve <model> --port 8000`, for example `rapid-mlx serve qwen3.5-4b-4bit --port 8000`."
         case .nineRouter:
             return "9Router is not listening at \(baseURL.absoluteString). Start 9Router and confirm its dashboard is configured."
         default:

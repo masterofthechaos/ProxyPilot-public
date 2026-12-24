@@ -44,7 +44,7 @@ public enum PromptCacheAdapter {
         }
 
         if path.hasSuffix("/chat/completions"),
-           provider == .ollama || provider == .lmStudio,
+           provider == .ollama || provider == .lmStudio || provider == .rapidMLX,
            let mutation = removeLeadingAnthropicBillingHeader(body: body, headers: headers) {
             return mutation
         }

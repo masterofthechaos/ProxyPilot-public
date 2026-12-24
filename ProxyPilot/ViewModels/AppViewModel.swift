@@ -1593,7 +1593,7 @@ final class AppViewModel: ObservableObject {
                 return "MiniMax cache_control applies when Anthropic Passthrough routing is selected."
             case .google:
                 return "Gemini direct cache mutation is blocked to protect thought_signature compatibility."
-            case .ollama, .lmStudio:
+            case .ollama, .lmStudio, .rapidMLX:
                 return "Auto removes volatile Claude billing metadata from translated system prompts so local prefix caching can be reused."
             default:
                 return "This provider is observed, but no cache request mutation is enabled."
@@ -2421,7 +2421,7 @@ final class AppViewModel: ObservableObject {
 
     func localProviderStatusText(for provider: UpstreamProvider) -> String {
         switch provider {
-        case .nineRouter, .ollama, .lmStudio, .omlx:
+        case .nineRouter, .ollama, .lmStudio, .omlx, .rapidMLX:
             guard let base = URL(string: provider.defaultAPIBaseURL) else {
                 return "Default URL could not be parsed."
             }
@@ -2443,6 +2443,8 @@ final class AppViewModel: ObservableObject {
             return "Start oMLX and load a model. Match its server URL here; store an oMLX API key if authentication is enabled. Messages requests use its native Anthropic endpoint."
         case .lmStudio:
             return "Open LM Studio, load a model, and start the Local Server with OpenAI-compatible mode enabled."
+        case .rapidMLX:
+            return "Start with `rapid-mlx serve <model> --port 8000`, for example `rapid-mlx serve qwen3.5-4b-4bit --port 8000`."
         case .nineRouter:
             return "Start 9Router, configure its dashboard providers, then use its local OpenAI-compatible endpoint."
         default:
@@ -2631,7 +2633,8 @@ final class AppViewModel: ObservableObject {
 
     func estimatedCostUSD(for record: SessionReportCard.RequestRecord) -> Double? {
         if let provider = record.providerIdentifier,
-           [UpstreamProvider.ollama.rawValue, UpstreamProvider.lmStudio.rawValue].contains(provider) { return nil }
+           [UpstreamProvider.ollama.rawValue, UpstreamProvider.lmStudio.rawValue, UpstreamProvider.rapidMLX.rawValue]
+               .contains(provider) { return nil }
         guard let model = upstreamModel(for: record.model) else { return nil }
         return model.estimatedCostUSD(
             promptTokens: record.promptTokens,
@@ -5441,6 +5444,8 @@ final class AppViewModel: ObservableObject {
         switch provider {
         case .lmStudio:
             return String(localized: "Start LM Studio's local server or change the base URL.")
+        case .rapidMLX:
+            return String(localized: "Start Rapid-MLX with rapid-mlx serve <model> --port 8000 or change the base URL.")
         case .ollama:
             return String(localized: "Start Ollama with ollama serve, check the base URL, or pull a model locally.")
         case .nineRouter:
@@ -5754,7 +5759,7 @@ final class AppViewModel: ObservableObject {
         // custom, external and explicitly authenticated routes on the protected path.
         if useBuiltInProxy, !requireLocalAuth,
            case let .builtIn(provider) = selectedUpstreamSelection,
-           provider == .ollama || provider == .lmStudio {
+           provider == .ollama || provider == .lmStudio || provider == .rapidMLX {
             return LocalProxyCredential.unauthenticatedClientToken
         }
         return try localCredentialResolver()
